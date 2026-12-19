@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>文明之光 — 回合策略原型</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        background: #101b26;
+        color: #edf3ec;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: radial-gradient(circle at 20% 0, #284052, #101b26 55%);
+      }
+      header {
+        padding: 24px 5vw 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: end;
+        gap: 20px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        letter-spacing: 0.08em;
+      }
+      header p,
+      .muted {
+        color: #a9bdb8;
+        margin: 6px 0 0;
+        font-size: 13px;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 16px;
+        max-width: 1250px;
+        margin: auto;
+        padding: 0 5vw 30px;
+      }
+      .panel {
+        background: #192a36;
+        border: 1px solid #38505a;
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 12px 35px #0004;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        background: #12212b;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        color: #b8cbc4;
+        font-size: 12px;
+        margin: 12px 0 0;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .stat {
+        background: #263c48;
+        padding: 9px;
+        border-radius: 8px;
+        font-size: 13px;
+      }
+      .stat b {
+        display: block;
+        font-size: 19px;
+        color: #f3d88f;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 14px 0 8px;
+      }
+      button {
+        border: 1px solid #4d706c;
+        background: #284b4a;
+        color: white;
+        border-radius: 8px;
+        padding: 10px;
+        cursor: pointer;
+        font: inherit;
+      }
+      Button:hover {
+        background: #396761;
+      }
+      button:disabled {
+        opacity: 0.38;
+        cursor: default;
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .primary {
+        grid-column: span 2;
+        background: #be8643;
+        border-color: #e1b679;
+        color: #17232a;
+        font-weight: bold;
+      }
+      .primary:hover {
+        background: #d6a461;
+      }
+      #info,
+      #log {
+        font-size: 13px;
+        line-height: 1.6;
+        color: #cbdcd3;
+        min-height: 50px;
+      }
+      #log {
+        border-top: 1px solid #38505a;
+        padding-top: 10px;
+        margin-top: 15px;
+      }
+      @media (max-width: 850px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+        header {
+          align-items: start;
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>文明之光</h1>
+        <p>一个离线、回合制的文明类策略原型</p>
+      </div>
+      <div id="round"></div>
+    </header>
+    <main>
+      <section class="panel">
+        <canvas id="map" width="740" height="400"></canvas>
+        <div class="legend">
+          <span>🟩 草地</span><span>🌲 森林</span><span>⛰ 丘陵</span
+          ><span>🟨 荒地</span><span>🌊 海水</span
+          ><span
+            >蓝：你 · 红（赤岭）／金（苍原）／绿（翠谷）／紫（紫峰）：AI ·
+            暗：未探索</span
+          >
+        </div>
+        <p class="muted">
+          城堡=城市，旗帜=开拓者，剑=战士；色块表示国家。点击己方单位，再点击相邻地块移动或攻击。点击城市可选中它。每个单位每回合行动一次。
+        </p>
+        <p
+          class="muted"
+          style="font-size: 14px; line-height: 1.6; color: #cbdcd3"
+        >
+          <strong>战斗：</strong
+          >选中尚未行动的战士，再点击相邻敌军或城市。开拓者不能攻击；攻击消耗本回合行动。战士通常造成1点伤害，我方科技达到2级后造成2点。若被攻击的单位存活，攻击者损失1点生命；生命归零的单位被消灭。攻击城市不会受反击；城市生命归零后被占领并恢复至5点。同格有敌军时先攻击敌军。
+        </p>
+      </section>
+      <aside class="panel">
+        <div id="stats" class="stats"></div>
+        <h2>当前选择</h2>
+        <div
+          id="info"
+          style="
+            font-size: 20px;
+            line-height: 1.4;
+            white-space: pre-line;
+            color: #fff;
+            font-weight: 600;
+            background: #234152;
+            border: 1px solid #638b9b;
+            border-radius: 8px;
+            padding: 10px;
+            margin: 8px 0;
+          "
+        ></div>
+
+        <div class="actions">
+          <button id="found">建立城市</button
+          ><button id="warrior">招募战士</button
+          ><button id="settler">招募开拓者</button
+          ><button id="research">研究科技</button>
+          <button id="granary" title="消耗24生产；每回合粮食+4">
+            谷仓 · 24
+          </button>
+          <button id="workshop" title="消耗30生产；每回合生产+3">
+            工坊 · 30
+          </button>
+          <button id="next" class="primary">结束回合 →</button
+          ><button id="restart">重新开始</button>
+        </div>
+        <div id="log"></div>
+        <p class="muted">
+          战士：22生产；开拓者：35生产；科技：12点起，每级加10点；治疗：10金币。<br />仓库：24生产，每回合粮食+4；工坊：30生产，每回合生产+3。每城各限一个。<br />25
+          回合后按城市、领土、人口和科技计分。夺取对方所有城市可提前获胜。
+        </p>
+      </aside>
+    </main>
+    <script>
+      "Use strict";
+      const $ = (id) => document.getElementById(id);
+      const canvas = $("map"),
+        ctx = canvas.getContext("2d"),
+        R = 29,
+        root3 = Math.sqrt(3);
+      const layout = [
+        "ggffggghgg",
+        "gffggggdhg",
+        "hggwgggfgd",
+        "gggwwggggg",
+        "ggggwggghg",
+        "gfgwwgfggh",
+        "ghggggggfg",
+        "gghgfgggdg",
+      ];
+      const tiles = [];
+      layout.forEach((row, r) =>
+        [...row].forEach((type, q) =>
+          tiles.push({ q, r, type, owner: null, seen: false }),
+        ),
+      );
+      const terrain = {
+        g: ["草地", "#668e62", [2, 1, 1, 0]],
+        f: ["森林", "#365f4b", [1, 2, 0, 0]],
+        h: ["丘陵", "#8b8067", [0, 2, 0, 1]],
+        d: ["荒地", "#ba9c63", [0, 1, 2, 0]],
+        w: ["海水", "#367888", [1, 0, 2, 0]],
+      };
+      const dirs = [
+        [1, 0],
+        [1, -1],
+        [0, -1],
+        [-1, 0],
+        [-1, 1],
+        [0, 1],
+      ];
+      const at = (q, r) => tiles.find((t) => t.q === q && t.r === r);
+      const distance = (a, b) =>
+        Math.max(
+          Math.abs(a.q - b.q),
+          Math.abs(a.r - b.r),
+          Math.abs(a.q - b.q + a.r - b.r),
+        );
+      const neighbors = (o) =>
+        dirs.map(([dq, dr]) => at(o.q + dq, o.r + dr)).filter(Boolean);
+      const center = (t) => ({
+        x: 50 + root3 * R * (t.q + t.r / 2),
+        y: 45 + 1.5 * R * t.r,
+      });
+      let cities = [
+        { q: 1, r: 3, side: "p", name: "曙光", hp: 5, pop: 1 },
+        { q: 8, r: 4, side: "a", name: "赤岭", hp: 5, pop: 1 },
+      ];
+      let units = [
+        { q: 2, r: 3, side: "p", kind: "settler", hp: 2, moved: false },
+        { q: 1, r: 4, side: "p", kind: "warrior", hp: 3, moved: false },
+        { q: 7, r: 4, side: "a", kind: "warrior", hp: 3, moved: false },
+      ];
+      const aiSides = ["a", "b", "c", "d"],
+        sideNames = { p: "你", a: "赤岭", b: "苍原", c: "翠谷", d: "紫峰" },
+        sideColors = {
+          p: "#80d4f3",
+          a: "#ef8581",
+          b: "#e9b75f",
+          c: "#8edb91",
+          d: "#c19bf2",
+        };
+      cities.push(
+        { q: 5, r: 0, side: "b", name: "苍原", hp: 5, pop: 1 },
+        { q: 1, r: 7, side: "c", name: "翠谷", hp: 5, pop: 1 },
+        { q: 8, r: 7, side: "d", name: "紫峰", hp: 5, pop: 1 },
+      );
+      units.push(
+        { q: 4, r: 0, side: "b", kind: "warrior", hp: 3, moved: false },
+        { q: 2, r: 7, side: "c", kind: "warrior", hp: 3, moved: false },
+        { q: 7, r: 7, side: "d", kind: "warrior", hp: 3, moved: false },
+      );
+      let selected = units[0],
+        turn = 1,
+        tech = 0,
+        resources = { food: 0, prod: 28, gold: 10, science: 0 },
+        over = false;
+      const cityAt = (t) => cities.find((c) => c.q === t.q && c.r === t.r);
+      const unitAt = (t) => units.find((u) => u.q === t.q && u.r === t.r);
+      const report = (s) => {
+        $("log").textContent = s;
+      };
+      function reveal(pos, radius = 2) {
+        tiles.forEach((t) => {
+          if (distance(pos, t) <= radius) t.seen = true;
+        });
+      }
+      function claim(pos, side, force = false) {
+        tiles.forEach((t) => {
+          if (distance(pos, t) <= 1 && (force || !t.owner)) t.owner = side;
+        });
+      }
+      cities.forEach((c) => {
+        claim(c, c.side);
+        if (c.side === "p") reveal(c);
+      });
+      units.filter((u) => u.side === "p").forEach((u) => reveal(u));
+      function score(side) {
+        return (
+          cities
+            .filter((c) => c.side === side)
+            .reduce((n, c) => n + 10 + c.pop * 3, 0) +
+          tiles.filter((t) => t.owner === side).length * 2 +
+          units.filter((u) => u.side === side).length * 2 +
+          (side === "p" ? tech : Math.floor(turn / 6)) * 5
+        );
+      }
+      function hex(t, fill, stroke, width = 1) {
+        const p = center(t);
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 180) * (60 * i - 30),
+            x = p.x + R * Math.cos(a),
+            y = p.y + R * Math.sin(a);
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      function render() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        tiles.forEach((t) => {
+          const p = center(t),
+            city = cityAt(t),
+            unit = unitAt(t);
+          hex(
+            t,
+            t.seen ? terrain[t.type][1] : "#23343e",
+            t.seen && t.owner ? sideColors[t.owner] : "#435660",
+            t.owner && t.seen ? 3 : 1,
+          );
+          if (!t.seen) return;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#ffffffbb";
+          ctx.font = "15px system-ui";
+          ctx.fillText(
+            { f: "♣", h: "▲", d: "·", w: "≈", g: "" }[t.type],
+            p.x,
+            p.y - 7,
+          );
+          if (city) {
+            const y = p.y + (unit ? -8 : 4);
+            ctx.fillStyle = sideColors[city.side];
+            ctx.strokeStyle = "#10232a";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(p.x - 12, y - 9, 24, 18, 3);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#fff4d5";
+            ctx.fillRect(p.x - 7, y - 4, 14, 9);
+            ctx.fillRect(p.x - 7, y - 7, 3, 4);
+            ctx.fillRect(p.x - 1, y - 7, 3, 4);
+            ctx.fillRect(p.x + 5, y - 7, 2, 4);
+            ctx.fillStyle = "#20343b";
+            ctx.fillRect(p.x - 2, y, 4, 5);
+          }
+          if (unit) {
+            const y = p.y + (city ? 10 : 4);
+            ctx.beginPath();
+            ctx.arc(p.x, y, 10, 0, Math.PI * 2);
+            ctx.fillStyle = sideColors[unit.side];
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#10232a";
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.strokeStyle = "#fff8e7";
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            if (unit.kind === "settler") {
+              ctx.moveTo(p.x - 3, y + 6);
+              ctx.lineTo(p.x - 3, y - 6);
+              ctx.lineTo(p.x + 5, y - 4);
+              ctx.lineTo(p.x - 3, y);
+            } else {
+              ctx.moveTo(p.x - 4, y + 5);
+              ctx.lineTo(p.x + 4, y - 5);
+              ctx.moveTo(p.x - 5, y);
+              ctx.lineTo(p.x, y + 4);
+            }
+            ctx.stroke();
+          }
+        });
+        if (selected && selected.side === "p")
+          tiles.forEach((t) => {
+            if (!t.seen) return;
+            const u = unitAt(t),
+              c = cityAt(t);
+            if (
+              !over &&
+              selected.kind &&
+              !selected.moved &&
+              distance(selected, t) === 1 &&
+              u?.side !== "p" &&
+              c?.side !== "p"
+            ) {
+              const enemy = (u && u.side !== "p") || (c && c.side !== "p");
+              if (enemy && selected.kind === "warrior")
+                hex(t, "#00000000", "#ff7979", 4);
+              else if (!enemy && t.type !== "w")
+                hex(t, "#00000000", "#65e5dc", 4);
+            } else if (
+              selected.name &&
+              distance(selected, t) <= 1 &&
+              t.owner === "p"
+            )
+              hex(t, "#00000000", "#ffd166", 4);
+          });
+        if (selected && at(selected.q, selected.r)?.seen) {
+          const p = center(selected);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, R - 5, 0, Math.PI * 2);
+          ctx.strokeStyle = "#ffe193";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        $("round").textContent = over ? "游戏结束" : `第 ${turn} / 25 回合`;
+        $("stats").innerHTML =
+          `<div class="stat">粮食<b>${resources.food}</b></div><div class="stat">生产<b>${resources.prod}</b></div><div class="stat">金币<b>${resources.gold}</b></div><div class="stat">科技点<b>${resources.science}</b></div><div class="stat">科技等级<b>${tech}</b></div><div class="stat">你的分数<b>${score("p")}</b></div>`;
+        let detail =
+          "选择一个单位或城市。开拓者可在距其他城市至少 3 格的陆地建城。";
+        if (selected?.kind && selected.side !== "p")
+          detail = `${sideNames[selected.side]}的${selected.kind === "settler" ? "开拓者" : "战士"} · 生命 ${selected.hp} · 移动：相邻1格；${selected.kind === "warrior" ? "攻击：相邻1格，伤害1" : "攻击：无"}。敌方单位仅供查看。`;
+        else if (selected?.name && selected.side !== "p")
+          detail = `${sideNames[selected.side]}的城市 ${selected.name} · 人口 ${selected.pop} · 城防 ${selected.hp}。城市不主动攻击。`;
+        else if (selected?.kind)
+          detail = `${selected.kind === "settler" ? "开拓者" : "战士"} · 生命 ${selected.hp} · ${selected.moved ? "已行动" : "可行动"}。移动：相邻1格；${selected.kind === "warrior" ? `攻击：相邻1格，伤害${tech >= 2 ? 2 : 1}` : "攻击：无"}。未行动时青框为可移动地块，红框为可攻击目标。`;
+        else if (selected?.name)
+          detail = `城市 ${selected.name} · 人口 ${selected.pop} · 城防 ${selected.hp} · 建筑：${[selected.granary && "仓库", selected.workshop && "工坊"].filter(Boolean).join("、") || "无"}。城市不主动攻击。金框：周围1格内的己方地块，可能与其他城市范围重叠。`;
+        else if (selected?.type)
+          detail =
+            terrain[selected.type][0] +
+            " · " +
+            (selected.owner ? sideNames[selected.owner] + "的领土" : "中立");
+        if (selected)
+          detail += ` 坐标（${selected.q + 1},${selected.r + 1}）。`;
+        $("info").textContent = detail
+          .replaceAll(" · ", "\n")
+          .replaceAll("生命 ", "生命值：")
+          .replaceAll("移动：", "\n移动范围：")
+          .replaceAll("；攻击：", "\n攻击范围：")
+          .replaceAll("，伤害", "\n攻击力（伤害）：")
+          .replaceAll("。未行动时", "。\n未行动时")
+          .replaceAll("。 坐标", "。\n坐标");
+        document
+          .querySelectorAll(".actions button:not(#restart)")
+          .forEach((button) => (button.disabled = over));
+      }
+      function checkCities() {
+        if (!cities.some((c) => c.side !== "p")) {
+          over = true;
+          report("胜利！你夺取了所有对手的城市。");
+        } else if (!cities.some((c) => c.side === "p")) {
+          over = true;
+          report("失败：你的所有城市已被夺取。");
+        }
+      }
+      function removeDead() {
+        units = units.filter((u) => u.hp > 0);
+        if (selected?.kind && !units.includes(selected)) selected = null;
+      }
+      function strike(attacker, defender) {
+        if (attacker.kind !== "warrior") {
+          report("开拓者不能攻击。");
+          return;
+        }
+        const damage = attacker.side === "p" && tech >= 2 ? 2 : 1;
+        if (defender.kind) {
+          defender.hp -= damage;
+          if (defender.hp > 0) attacker.hp -= 1;
+          report(defender.hp <= 0 ? "单位被击败。" : "交战：双方受到损伤。");
+          removeDead();
+        } else {
+          defender.hp -= damage;
+          if (defender.hp <= 0) {
+            defender.side = attacker.side;
+            defender.hp = 5;
+            claim(defender, attacker.side, true);
+            report(`${defender.name} 已易手！`);
+            checkCities();
+          } else report(`城市 ${defender.name} 城防降至 ${defender.hp}。`);
+        }
+        attacker.moved = true;
+      }
+      canvas.addEventListener("click", (e) => {
+        if (over) return;
+        const box = canvas.getBoundingClientRect(),
+          x = ((e.clientX - box.left) * canvas.width) / box.width,
+          y = ((e.clientY - box.top) * canvas.height) / box.height;
+        const t = tiles.reduce((best, v) => {
+          const p = center(v),
+            b = center(best);
+          return Math.hypot(p.x - x, p.y - y) < Math.hypot(b.x - x, b.y - y)
+            ? v
+            : best;
+        }, tiles[0]);
+        const p = center(t);
+        if (Math.hypot(p.x - x, p.y - y) > R || !t.seen) return;
+        const u = unitAt(t),
+          city = cityAt(t);
+        if (u?.side === "p") selected = u;
+        else if (city?.side === "p") selected = city;
+        else if (
+          selected?.side === "p" &&
+          selected?.kind &&
+          !selected.moved &&
+          distance(selected, t) === 1
+        ) {
+          if (u && u.side !== "p") strike(selected, u);
+          else if (city && city.side !== "p") strike(selected, city);
+          else if (t.type === "w") report("单位不能进入海水。");
+          else {
+            selected.q = t.q;
+            selected.r = t.r;
+            selected.moved = true;
+            reveal(selected);
+            report("单位已移动，发现周围地形。");
+          }
+        } else selected = u || city || t;
+        render();
+      });
+      $("found").onclick = () => {
+        if (
+          !selected?.kind ||
+          selected.kind !== "settler" ||
+          selected.side !== "p"
+        ) {
+          report("请先选中开拓者。");
+          return;
+        }
+        if (cityAt(selected) || cities.some((c) => distance(c, selected) < 3)) {
+          report("新城必须离其他城市至少 3 格。");
+          return;
+        }
+        if (aiSides.includes(at(selected.q, selected.r).owner)) {
+          report("不能在敌方领土建城。");
+          return;
+        }
+        const c = {
+          q: selected.q,
+          r: selected.r,
+          side: "p",
+          name: `新城${cities.filter((x) => x.side === "p").length}`,
+          hp: 5,
+          pop: 1,
+        };
+        units = units.filter((u) => u !== selected);
+        cities.push(c);
+        claim(c, "p");
+        reveal(c);
+        selected = c;
+        report("新城市已建立！周围中立地块归你所有。");
+        render();
+      };
+      function buildImprovement(kind) {
+        if (over) return;
+        if (!selected?.name || selected.side !== "p") {
+          report("请先选择己方城市。");
+          return;
+        }
+        const cost = kind === "granary" ? 24 : 30;
+        const name = kind === "granary" ? "谷仓" : "工坊";
+        if (selected[kind]) {
+          report(`${selected.name}已经建有${name}。`);
+          return;
+        }
+        if (resources.prod < cost) {
+          report(`生产不足，${name}需要${cost}生产。`);
+          return;
+        }
+        resources.prod -= cost;
+        selected[kind] = true;
+        report(
+          `${selected.name}建成${name}！${kind === "granary" ? "每回合粮食+4" : "每回合生产+3"}。`,
+        );
+        render();
+      }
+      $("granary").onclick = () => buildImprovement("granary");
+      $("workshop").onclick = () => buildImprovement("workshop");
+      function recruit(kind) {
+        if (!selected?.name || selected.side !== "p") {
+          report("请先选择己方城市。");
+          return;
+        }
+        const cost = kind === "warrior" ? 22 : 35;
+        if (resources.prod < cost) {
+          report(`生产不足，需要 ${cost}。`);
+          return;
+        }
+        const t = neighbors(selected).find(
+          (x) =>
+            x.type !== "w" &&
+            !unitAt(x) &&
+            !cityAt(x) &&
+            (!x.owner || x.owner === "p"),
+        );
+        if (!t) {
+          report("城市周围没有空闲陆地。");
+          return;
+        }
+        resources.prod -= cost;
+        units.push({
+          q: t.q,
+          r: t.r,
+          side: "p",
+          kind,
+          hp: kind === "warrior" ? 3 : 2,
+          moved: true,
+        });
+        reveal(t);
+        report("单位已招募，下回合可以行动。");
+        render();
+      }
+      $("warrior").onclick = () => recruit("warrior");
+      $("settler").onclick = () => recruit("settler");
+      $("research").onclick = () => {
+        const cost = 12 + tech * 10;
+        if (resources.science < cost) {
+          report(`科技点不足，下一等级需要 ${cost}。`);
+          return;
+        }
+        resources.science -= cost;
+        tech++;
+        report(
+          `科技提升至 ${tech} 级：每回合额外生产和科技 +${tech}；2 级起战士攻击增强。`,
+        );
+        render();
+      };
+      function stepToward(unit, goal) {
+        const key = (o) => `${o.q},${o.r}`,
+          seen = new Set([key(unit)]),
+          queue = [{ tile: at(unit.q, unit.r), first: null }];
+        while (queue.length) {
+          const n = queue.shift();
+          for (const t of neighbors(n.tile)) {
+            const isGoal = t.q === goal.q && t.r === goal.r;
+            if (
+              seen.has(key(t)) ||
+              t.type === "w" ||
+              (!isGoal && (unitAt(t) || cityAt(t)))
+            )
+              continue;
+            const first = n.first || t;
+            if (isGoal) return first;
+            seen.add(key(t));
+            queue.push({ tile: t, first });
+          }
+        }
+        return null;
+      }
+      function aiTurn() {
+        for (const side of aiSides) {
+          if (over) break;
+          const bases = cities.filter((c) => c.side === side);
+          if (!bases.length) continue;
+          units
+            .filter((u) => u.side === side && u.kind === "warrior")
+            .forEach((u) => {
+              if (over || !units.includes(u)) return;
+              const targets = [
+                ...units.filter((x) => x.side !== side),
+                ...cities.filter((x) => x.side !== side),
+              ].sort((a, b) => distance(u, a) - distance(u, b));
+              const target = targets[0];
+              if (!target) return;
+              if (distance(u, target) === 1) strike(u, target);
+              else {
+                const t = stepToward(u, target);
+                if (t && !unitAt(t) && !cityAt(t)) {
+                  u.q = t.q;
+                  u.r = t.r;
+                }
+              }
+            });
+          if (over) break;
+          if (turn % 3 === 0) {
+            const t = tiles.find(
+              (t) =>
+                !t.owner &&
+                t.type !== "w" &&
+                tiles.some((o) => o.owner === side && distance(o, t) === 1),
+            );
+            if (t) t.owner = side;
+          }
+          if (turn % 8 === 0 && bases.length < 2) {
+            const t = tiles.find(
+              (t) =>
+                t.type !== "w" &&
+                (!t.owner || t.owner === side) &&
+                !unitAt(t) &&
+                cities.every((c) => distance(c, t) >= 3) &&
+                bases.some((c) => distance(c, t) <= 3),
+            );
+            if (t) {
+              const c = {
+                q: t.q,
+                r: t.r,
+                side,
+                name: sideNames[side] + "分城",
+                hp: 5,
+                pop: 1,
+              };
+              cities.push(c);
+              claim(c, side);
+            }
+          }
+          if (turn % 6 === 0) bases.forEach((c) => c.pop++);
+          if (
+            turn % 5 === 0 &&
+            units.filter((u) => u.side === side).length < 3
+          ) {
+            const t = bases
+              .flatMap((c) => neighbors(c))
+              .find((t) => t.type !== "w" && !unitAt(t) && !cityAt(t));
+            if (t)
+              units.push({
+                q: t.q,
+                r: t.r,
+                side,
+                kind: "warrior",
+                hp: 3,
+                moved: false,
+              });
+          }
+        }
+      }
+      $("next").onclick = () => {
+        if (over) return;
+        const gain = [0, 0, 0, 0];
+        tiles
+          .filter((t) => t.owner === "p")
+          .forEach((t) => terrain[t.type][2].forEach((v, i) => (gain[i] += v)));
+        cities
+          .filter((c) => c.side === "p")
+          .forEach((c) => {
+            if (c.granary) gain[0] += 4;
+            if (c.workshop) gain[1] += 3;
+          });
+        resources.food += gain[0];
+        resources.prod += gain[1] + tech;
+        resources.gold += gain[2];
+        resources.science += gain[3] + tech + 1;
+        const own = cities.filter((c) => c.side === "p"),
+          totalPop = own.reduce((n, c) => n + c.pop, 0),
+          threshold = 12 + totalPop * 6;
+        let message = `收获：粮食 +${gain[0]}，生产 +${gain[1] + tech}，金币 +${gain[2]}，科技 +${gain[3] + tech + 1}。`;
+        if (own.length && resources.food >= threshold) {
+          resources.food -= threshold;
+          own[0].pop++;
+          message += ` ${own[0].name} 人口增长。`;
+        }
+        const beforeUnits = units
+          .filter((u) => u.side === "p")
+          .map((u) => ({ unit: u, hp: u.hp }));
+        const beforeCities = cities
+          .filter((c) => c.side === "p")
+          .map((c) => ({ city: c, hp: c.hp }));
+        aiTurn();
+        const events = [];
+        beforeUnits.forEach(({ unit, hp }) => {
+          const label = `己方${unit.kind === "settler" ? "开拓者" : "战士"}（坐标${unit.q + 1},${unit.r + 1}）`;
+          if (!units.includes(unit)) events.push(`${label}被击败`);
+          else if (unit.hp < hp) events.push(`${label}生命 ${hp}→${unit.hp}`);
+        });
+        beforeCities.forEach(({ city, hp }) => {
+          if (city.side !== "p")
+            events.push(`城市${city.name}被${sideNames[city.side]}占领`);
+          else if (city.hp < hp)
+            events.push(`城市${city.name}城防 ${hp}→${city.hp}`);
+        });
+        if (events.length) {
+          const summary = `敌方回合：${events.join("；")}。`;
+          if (over) $("log").textContent += " " + summary;
+          else message += " " + summary;
+        }
+        if (!over) {
+          units.filter((u) => u.side === "p").forEach((u) => (u.moved = false));
+          turn++;
+          if (turn > 25) {
+            over = true;
+            const ranking = ["p", ...aiSides]
+              .map((side) => ({ side, points: score(side) }))
+              .sort((a, b) => b.points - a.points);
+            report(
+              "25回合结束：" +
+                ranking
+                  .map((x) => sideNames[x.side] + " " + x.points + "分")
+                  .join("；") +
+                "。" +
+                (ranking[0].side === "p"
+                  ? ranking[1].points === ranking[0].points
+                    ? "并列第一"
+                    : "胜利"
+                  : "失利"),
+            );
+          } else report(message);
+        }
+        render();
+      };
+      const heal = document.createElement("button");
+      heal.textContent = "金币治疗";
+      $("restart").before(heal);
+      heal.onclick = () => {
+        if (over) return;
+        if (
+          !selected?.kind ||
+          selected.kind !== "warrior" ||
+          selected.side !== "p"
+        ) {
+          report("请先选中己方战士。");
+          return;
+        }
+        if (resources.gold < 10 || selected.hp >= 3) {
+          report("治疗需要 10 金币，且战士生命低于 3。");
+          return;
+        }
+        resources.gold -= 10;
+        selected.hp++;
+        report("战士恢复 1 点生命。");
+        render();
+      };
+      const saveKey = "civlight-autosave-v1";
+      function saveGame() {
+        try {
+          localStorage.setItem(
+            saveKey,
+            JSON.stringify({
+              version: 1,
+              tiles: tiles.map((t) => ({ owner: t.owner, seen: t.seen })),
+              cities,
+              units,
+              turn,
+              tech,
+              resources,
+              over,
+              log: $("log").textContent,
+            }),
+          );
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+      function loadGame() {
+        try {
+          const s = JSON.parse(localStorage.getItem(saveKey));
+          if (
+            !s ||
+            s.version !== 1 ||
+            !Array.isArray(s.tiles) ||
+            s.tiles.length !== tiles.length ||
+            !s.tiles.every((t) => t && typeof t === "object") ||
+            !Array.isArray(s.cities) ||
+            !Array.isArray(s.units) ||
+            !s.resources ||
+            !Number.isFinite(s.turn) ||
+            !Number.isFinite(s.tech)
+          )
+            return false;
+          cities = s.cities;
+          units = s.units;
+          turn = s.turn;
+          tech = s.tech;
+          resources = s.resources;
+          over = !!s.over;
+          s.tiles.forEach((t, i) => {
+            tiles[i].owner = t.owner;
+            tiles[i].seen = !!t.seen;
+          });
+          selected = null;
+          report(s.log || "已恢复上次进度。");
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+      const saveStatus = document.createElement("p");
+      saveStatus.className = "muted";
+      $("log").after(saveStatus);
+      const drawGame = render;
+      render = () => {
+        drawGame();
+        saveStatus.textContent = saveGame()
+          ? "进度已自动保存在本浏览器。"
+          : "自动存档不可用，请检查浏览器存储设置。";
+      };
+      $("restart").onclick = () => {
+        if (!confirm("重新开始将清除当前自动存档，确定吗？")) return;
+        try {
+          localStorage.removeItem(saveKey);
+        } catch (e) {
+          report("无法清除存档，请检查浏览器存储设置。");
+          return;
+        }
+        location.reload();
+      };
+      if (!loadGame())
+        report("选中开拓者探索并建立新城；选择城市可招募，金币可治疗战士。");
+      render();
+    </script>
+  </body>
+</html>
