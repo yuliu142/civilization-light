@@ -298,6 +298,7 @@
       const cityAt = (t) => cities.find((c) => c.q === t.q && c.r === t.r);
       const unitAt = (t) => units.find((u) => u.q === t.q && u.r === t.r);
       const report = (s) => {
+        $("log").dataset.raw = s;
         $("log").textContent = s;
       };
       function reveal(pos, radius = 2) {
@@ -796,7 +797,10 @@
         });
         if (events.length) {
           const summary = `敌方回合：${events.join("；")}。`;
-          if (over) $("log").textContent += " " + summary;
+          if (over)
+            report(
+              ($("log").dataset.raw || $("log").textContent) + " " + summary,
+            );
           else message += " " + summary;
         }
         if (!over) {
@@ -859,7 +863,7 @@
               tech,
               resources,
               over,
-              log: $("log").textContent,
+              log: $("log").dataset.raw || $("log").textContent,
             }),
           );
           return true;
@@ -923,6 +927,255 @@
       if (!loadGame())
         report("选中开拓者探索并建立新城；选择城市可招募，金币可治疗战士。");
       render();
+      const i18nKey = "civlight-language";
+      let i18nLang = "zh";
+      try {
+        i18nLang = localStorage.getItem(i18nKey) === "en" ? "en" : "zh";
+      } catch (e) {}
+      const i18nButton = document.createElement("button");
+      i18nButton.type = "button";
+      i18nButton.style.cssText = "width:auto;padding:8px 14px;flex:none";
+      document.querySelector("header").append(i18nButton);
+      const i18nStatic = [];
+      function i18nAdd(selector, english) {
+        const el = document.querySelector(selector);
+        if (el) i18nStatic.push([el, el.innerHTML, english]);
+      }
+      i18nAdd("header h1", "Civilization Light");
+      i18nAdd(
+        "header p",
+        "An offline, turn-based civilization strategy prototype",
+      );
+      i18nAdd(
+        ".legend",
+        "<span>🟩 Grassland</span><span>🌲 Forest</span><span>▲ Hill</span><span>🟨 Desert</span><span>🌊 Water</span><span>Blue: you · Red, Gold, Green, Purple: AI · Dark: unexplored</span>",
+      );
+      i18nAdd(
+        "section.panel > p.muted:nth-of-type(1)",
+        "Castle = city; flag = settler; sword = warrior; colors show ownership. Click your unit, then an adjacent tile to move or attack. Click a city to select it. Each unit acts once per turn.",
+      );
+      i18nAdd(
+        "section.panel > p.muted:nth-of-type(2)",
+        "<strong>Combat: </strong>Select an unmoved warrior, then click an adjacent enemy or city. Settlers cannot attack. Attacking uses the turn. Warriors normally deal 1 damage, or 2 at technology level 2. If the defending unit survives, the attacker loses 1 HP; a unit at zero HP is defeated. Cities do not retaliate; at zero defense they change hands and recover to 5. An enemy unit on the same tile must be attacked first.",
+      );
+      i18nAdd("aside h2", "Current selection");
+      i18nAdd("#found", "Found city");
+      i18nAdd("#warrior", "Recruit warrior");
+      i18nAdd("#settler", "Recruit settler");
+      i18nAdd("#research", "Research");
+      i18nAdd("#granary", "Granary · 24");
+      i18nAdd("#workshop", "Workshop · 30");
+      i18nAdd("#next", "End turn →");
+      i18nAdd("#restart", "Restart");
+      i18nStatic.push([heal, heal.innerHTML, "Heal · 10 gold"]);
+      i18nAdd(
+        "aside > p.muted:last-of-type",
+        "Warrior: 22 production; settler: 35 production; technology: 12 science, +10 per level; heal: 10 gold.<br>Granary: 24 production, +4 food per turn; workshop: 30 production, +3 production per turn, one of each per city.<br>After 25 turns, score is based on cities, territory, population and technology. Capturing every opposing city wins early.",
+      );
+      const i18nTitles = [
+        [
+          $("granary"),
+          $("granary").title,
+          "Costs 24 production; +4 food per turn",
+        ],
+        [
+          $("workshop"),
+          $("workshop").title,
+          "Costs 30 production; +3 production per turn",
+        ],
+      ];
+      function i18nName(s) {
+        return String(s)
+          .replaceAll("曙光", "Dawn")
+          .replaceAll("赤岭", "Red Ridge")
+          .replaceAll("苍原", "Azure Plain")
+          .replaceAll("翠谷", "Green Vale")
+          .replaceAll("紫峰", "Violet Peak")
+          .replace(/新城(\d+)/g, "New City $1")
+          .replaceAll("分城", " Outpost")
+          .replaceAll("你", "You");
+      }
+      function i18nInfo() {
+        const s = selected;
+        if (!s)
+          return "Select a unit or city. Settlers can found a city at least 3 tiles from another city.";
+        const pos = `\nCoordinates: (${s.q + 1}, ${s.r + 1})`;
+        const kind = s.kind === "settler" ? "Settler" : "Warrior";
+        if (s.kind && s.side !== "p")
+          return `${i18nName(sideNames[s.side])}'s ${kind}\nHP: ${s.hp}\nMovement: 1 adjacent tile\nAttack: ${s.kind === "warrior" ? "1 adjacent tile, 1 damage" : "none"}\nEnemy units are for viewing only.${pos}`;
+        if (s.name && s.side !== "p")
+          return `${i18nName(sideNames[s.side])}'s city ${i18nName(s.name)}\nPopulation: ${s.pop}\nDefense: ${s.hp}\nCities cannot attack.${pos}`;
+        if (s.kind)
+          return `${kind}\nHP: ${s.hp}\n${s.moved ? "Acted" : "Ready to act"}\nMovement: 1 adjacent tile\nAttack: ${s.kind === "warrior" ? `1 adjacent tile, ${tech >= 2 ? 2 : 1} damage` : "none"}\nWhen ready, cyan outlines show reachable tiles; red outlines show targets.${pos}`;
+        if (s.name)
+          return `City ${i18nName(s.name)}\nPopulation: ${s.pop}\nDefense: ${s.hp}\nBuildings: ${[s.granary && "Granary", s.workshop && "Workshop"].filter(Boolean).join(", ") || "none"}\nCities cannot attack. Gold outlines show owned tiles within one tile, possibly overlapping other cities.${pos}`;
+        if (s.type)
+          return `${{ g: "Grassland", f: "Forest", h: "Hill", d: "Desert", w: "Water" }[s.type]} · ${s.owner ? i18nName(sideNames[s.owner]) + "'s territory" : "Neutral"}${pos}`;
+        return pos;
+      }
+      const i18nBaseRender = render;
+      render = () => {
+        i18nBaseRender();
+        if (i18nLang === "en") {
+          $("round").textContent = over ? "Game over" : `Turn ${turn} / 25`;
+          $("stats").innerHTML = [
+            ["Food", resources.food],
+            ["Production", resources.prod],
+            ["Gold", resources.gold],
+            ["Science", resources.science],
+            ["Technology", tech],
+            ["Your score", score("p")],
+          ]
+            .map(
+              ([label, value]) =>
+                `<div class="stat">${label}<b>${value}</b></div>`,
+            )
+            .join("");
+          $("info").textContent = i18nInfo();
+          saveStatus.textContent = saveStatus.textContent.startsWith("进度已")
+            ? "Progress saved automatically in this browser."
+            : "Automatic saving unavailable; check browser storage settings.";
+        }
+      };
+      const i18nExact = {
+        "开拓者不能攻击。": "Settlers cannot attack.",
+        "单位被击败。": "The unit was defeated.",
+        "交战：双方受到损伤。": "Combat: both units took damage.",
+        "单位不能进入海水。": "Units cannot enter water.",
+        "单位已移动，发现周围地形。": "Unit moved and revealed nearby terrain.",
+        "请先选中开拓者。": "Select a settler first.",
+        "新城必须离其他城市至少 3 格。":
+          "A new city must be at least 3 tiles from other cities.",
+        "不能在敌方领土建城。": "You cannot found a city in enemy territory.",
+        "新城市已建立！周围中立地块归你所有。":
+          "City founded! Nearby neutral tiles are now yours.",
+        "请先选择己方城市。": "Select one of your cities first.",
+        "城市周围没有空闲陆地。": "There is no free land next to the city.",
+        "单位已招募，下回合可以行动。": "Unit recruited; it can act next turn.",
+        "请先选中己方战士。": "Select one of your warriors first.",
+        "治疗需要 10 金币，且战士生命低于 3。":
+          "Healing costs 10 gold and requires a warrior below 3 HP.",
+        "战士恢复 1 点生命。": "The warrior recovered 1 HP.",
+        "胜利！你夺取了所有对手的城市。":
+          "Victory! You captured every opposing city.",
+        "失败：你的所有城市已被夺取。":
+          "Defeat: all your cities were captured.",
+        "选中开拓者探索并建立新城；选择城市可招募，金币可治疗战士。":
+          "Select a settler to explore and found a city; select a city to recruit. Gold can heal warriors.",
+        "无法清除存档，请检查浏览器存储设置。":
+          "Could not clear the save. Check browser storage settings.",
+      };
+      function i18nLog(raw) {
+        let s = raw;
+        for (const [zh, en] of Object.entries(i18nExact))
+          s = s.replaceAll(zh, en);
+        s = s
+          .replace(
+            /城市 (\S+) 城防降至 (\d+)。/g,
+            "City $1 defense fell to $2.",
+          )
+          .replace(/(\S+) 已易手！/g, "$1 changed hands!");
+        s = s.replace(
+          /([^。]+)已经建有(谷仓|工坊)。/g,
+          (_, city, building) =>
+            `${city} already has a ${building === "谷仓" ? "granary" : "workshop"}.`,
+        );
+        s = s.replace(
+          /生产不足，(谷仓|工坊)需要(\d+)生产。/g,
+          (_, building, cost) =>
+            `Not enough production: ${building === "谷仓" ? "granary" : "workshop"} costs ${cost}.`,
+        );
+        s = s.replace(
+          /([^。]+)建成(谷仓|工坊)！(每回合粮食\+4|每回合生产\+3)。/g,
+          (_, city, building) =>
+            `${city} built a ${building === "谷仓" ? "granary (+4 food per turn)" : "workshop (+3 production per turn)"}.`,
+        );
+        s = s
+          .replace(
+            /生产不足，需要 (\d+)。/g,
+            "Not enough production; $1 required.",
+          )
+          .replace(
+            /科技点不足，下一等级需要 (\d+)。/g,
+            "Not enough science; the next level requires $1.",
+          );
+        s = s.replace(
+          /科技提升至 (\d+) 级：每回合额外生产和科技 \+(\d+)；2 级起战士攻击增强。/g,
+          "Technology level $1: +$2 production and science per turn. Warriors deal more damage from level 2.",
+        );
+        s = s.replace(/城市(.+?)被(.+?)占领/g, "City $1 captured by $2");
+        s = i18nName(s);
+        for (const [zh, en] of [
+          ["收获：", "Yield: "],
+          ["粮食", "Food"],
+          ["生产", "Production"],
+          ["金币", "Gold"],
+          ["科技", "Science"],
+          ["人口增长", "population grew"],
+          ["敌方回合：", "Enemy turn: "],
+          ["己方", "Your "],
+          ["开拓者", "settler"],
+          ["战士", "warrior"],
+          ["坐标", "coordinates "],
+          ["被击败", " defeated"],
+          ["生命", " HP"],
+          ["城市", "City "],
+          ["城防", " defense"],
+          ["25回合结束：", "After 25 turns: "],
+          ["并列第一", "Tied for first"],
+          ["胜利", "Victory"],
+          ["失败", "Defeat"],
+          ["分", " points"],
+          ["；", "; "],
+          ["，", ", "],
+          ["。", ". "],
+        ])
+          s = s.replaceAll(zh, en);
+        return s;
+      }
+      if (!$("log").dataset.raw) $("log").dataset.raw = $("log").textContent;
+      function i18nUpdateLog() {
+        const raw = $("log").dataset.raw || "";
+        const view = i18nLang === "en" ? i18nLog(raw) : raw;
+        if ($("log").textContent !== view) $("log").textContent = view;
+      }
+      const i18nObserver = new MutationObserver(i18nUpdateLog);
+      i18nObserver.observe($("log"), {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+      const i18nConfirm = window.confirm.bind(window);
+      window.confirm = (message) =>
+        i18nConfirm(
+          i18nLang === "en"
+            ? "Restart? This clears the automatic save."
+            : message,
+        );
+      function i18nApply() {
+        document.documentElement.lang = i18nLang === "en" ? "en" : "zh-CN";
+        document.title =
+          i18nLang === "en"
+            ? "Civilization Light — Turn-based strategy"
+            : "文明之光 — 回合策略原型";
+        i18nButton.textContent = i18nLang === "en" ? "中文" : "English";
+        i18nStatic.forEach(([el, zh, en]) => {
+          el.innerHTML = i18nLang === "en" ? en : zh;
+        });
+        i18nTitles.forEach(([el, zh, en]) => {
+          el.title = i18nLang === "en" ? en : zh;
+        });
+        render();
+        i18nUpdateLog();
+      }
+      i18nButton.onclick = () => {
+        i18nLang = i18nLang === "en" ? "zh" : "en";
+        try {
+          localStorage.setItem(i18nKey, i18nLang);
+        } catch (e) {}
+        i18nApply();
+      };
+      i18nApply();
     </script>
   </body>
 </html>
