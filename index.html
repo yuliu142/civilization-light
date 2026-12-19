@@ -151,7 +151,7 @@
     </header>
     <main>
       <section class="panel">
-        <canvas id="map" width="740" height="400"></canvas>
+        <canvas id="map" width="820" height="460"></canvas>
         <div class="legend">
           <span>🟩 草地</span><span>🌲 森林</span><span>⛰ 丘陵</span
           ><span>🟨 荒地</span><span>🌊 海水</span
@@ -206,7 +206,7 @@
         </div>
         <div id="log"></div>
         <p class="muted">
-          战士：22生产；开拓者：35生产；科技：12点起，每级加10点；治疗：10金币。<br />仓库：24生产，每回合粮食+4；工坊：30生产，每回合生产+3。每城各限一个。<br />25
+          战士：22生产；开拓者：35生产；科技：12点起，每级加10点；治疗：10金币。<br />仓库：24生产，每回合粮食+4；工坊：30生产，每回合生产+3。每城各限一个。<br />30
           回合后按城市、领土、人口和科技计分。夺取对方所有城市可提前获胜。
         </p>
       </aside>
@@ -233,6 +233,19 @@
         [...row].forEach((type, q) =>
           tiles.push({ q, r, type, owner: null, seen: false }),
         ),
+      );
+      const legacyTileCount = tiles.length;
+      layout.forEach((row, r) =>
+        tiles.push({
+          q: row.length,
+          r,
+          type: ["g", "f", "h", "g", "d", "g", "f", "g"][r],
+          owner: null,
+          seen: false,
+        }),
+      );
+      Array.from("gfgghgfgdgg").forEach((type, q) =>
+        tiles.push({ q, r: layout.length, type, owner: null, seen: false }),
       );
       const terrain = {
         g: ["草地", "#668e62", [2, 1, 1, 0]],
@@ -441,7 +454,7 @@
           ctx.lineWidth = 2;
           ctx.stroke();
         }
-        $("round").textContent = over ? "游戏结束" : `第 ${turn} / 25 回合`;
+        $("round").textContent = over ? "游戏结束" : `第 ${turn} / 30 回合`;
         $("stats").innerHTML =
           `<div class="stat">粮食<b>${resources.food}</b></div><div class="stat">生产<b>${resources.prod}</b></div><div class="stat">金币<b>${resources.gold}</b></div><div class="stat">科技点<b>${resources.science}</b></div><div class="stat">科技等级<b>${tech}</b></div><div class="stat">你的分数<b>${score("p")}</b></div>`;
         let detail =
@@ -806,13 +819,13 @@
         if (!over) {
           units.filter((u) => u.side === "p").forEach((u) => (u.moved = false));
           turn++;
-          if (turn > 25) {
+          if (turn > 30) {
             over = true;
             const ranking = ["p", ...aiSides]
               .map((side) => ({ side, points: score(side) }))
               .sort((a, b) => b.points - a.points);
             report(
-              "25回合结束：" +
+              "30回合结束：" +
                 ranking
                   .map((x) => sideNames[x.side] + " " + x.points + "分")
                   .join("；") +
@@ -878,7 +891,8 @@
             !s ||
             s.version !== 1 ||
             !Array.isArray(s.tiles) ||
-            s.tiles.length !== tiles.length ||
+            (s.tiles.length !== tiles.length &&
+              s.tiles.length !== legacyTileCount) ||
             !s.tiles.every((t) => t && typeof t === "object") ||
             !Array.isArray(s.cities) ||
             !Array.isArray(s.units) ||
@@ -897,6 +911,14 @@
             tiles[i].owner = t.owner;
             tiles[i].seen = !!t.seen;
           });
+          if (s.tiles.length === legacyTileCount)
+            tiles.slice(legacyTileCount).forEach((t) => {
+              const c = cities.find((c) => distance(c, t) <= 1);
+              t.owner = c ? c.side : null;
+              t.seen =
+                cities.some((c) => c.side === "p" && distance(c, t) <= 2) ||
+                units.some((u) => u.side === "p" && distance(u, t) <= 2);
+            });
           selected = null;
           report(s.log || "已恢复上次进度。");
           return true;
@@ -970,7 +992,7 @@
       i18nStatic.push([heal, heal.innerHTML, "Heal · 10 gold"]);
       i18nAdd(
         "aside > p.muted:last-of-type",
-        "Warrior: 22 production; settler: 35 production; technology: 12 science, +10 per level; heal: 10 gold.<br>Granary: 24 production, +4 food per turn; workshop: 30 production, +3 production per turn, one of each per city.<br>After 25 turns, score is based on cities, territory, population and technology. Capturing every opposing city wins early.",
+        "Warrior: 22 production; settler: 35 production; technology: 12 science, +10 per level; heal: 10 gold.<br>Granary: 24 production, +4 food per turn; workshop: 30 production, +3 production per turn, one of each per city.<br>After 30 turns, score is based on cities, territory, population and technology. Capturing every opposing city wins early.",
       );
       const i18nTitles = [
         [
@@ -1017,7 +1039,7 @@
       render = () => {
         i18nBaseRender();
         if (i18nLang === "en") {
-          $("round").textContent = over ? "Game over" : `Turn ${turn} / 25`;
+          $("round").textContent = over ? "Game over" : `Turn ${turn} / 30`;
           $("stats").innerHTML = [
             ["Food", resources.food],
             ["Production", resources.prod],
@@ -1122,7 +1144,7 @@
           ["生命", " HP"],
           ["城市", "City "],
           ["城防", " defense"],
-          ["25回合结束：", "After 25 turns: "],
+          ["30回合结束：", "After 30 turns: "],
           ["并列第一", "Tied for first"],
           ["胜利", "Victory"],
           ["失败", "Defeat"],
